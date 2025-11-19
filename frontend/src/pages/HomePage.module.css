@@ -204,12 +204,28 @@
 
 .healthSection {
   margin-bottom: 2rem;
+  margin-top: 1.5rem;
 }
 
 .healthSection h4 {
   margin-bottom: 1rem;
   color: #555;
   font-size: 1.1rem;
+}
+
+.healthSubsection {
+  margin-bottom: 1.5rem;
+  padding: 1rem;
+  background: #f9f9f9;
+  border-radius: 0.5rem;
+  border: 1px solid #e0e0e0;
+}
+
+.healthSubsection h5 {
+  margin-bottom: 0.75rem;
+  color: #666;
+  font-size: 1rem;
+  font-weight: 600;
 }
 
 .checkboxGrid {

@@ -101,17 +101,17 @@ CREATE TABLE IF NOT EXISTS feedback (
 );
 
 -- Create indexes for performance
-CREATE INDEX idx_genograms_user_id ON genograms(user_id);
-CREATE INDEX idx_genograms_folder_id ON genograms(folder_id);
-CREATE INDEX idx_family_members_genogram_id ON family_members(genogram_id);
-CREATE INDEX idx_relationships_genogram_id ON relationships(genogram_id);
-CREATE INDEX idx_relationships_person1_id ON relationships(person1_id);
-CREATE INDEX idx_relationships_person2_id ON relationships(person2_id);
-CREATE INDEX idx_folders_user_id ON folders(user_id);
-CREATE INDEX idx_feedback_user_id ON feedback(user_id);
-CREATE INDEX idx_feedback_status ON feedback(status);
-CREATE INDEX idx_password_reset_tokens_user_id ON password_reset_tokens(user_id);
-CREATE INDEX idx_password_reset_tokens_token ON password_reset_tokens(token);
+CREATE INDEX IF NOT EXISTS idx_genograms_user_id ON genograms(user_id);
+CREATE INDEX IF NOT EXISTS idx_genograms_folder_id ON genograms(folder_id);
+CREATE INDEX IF NOT EXISTS idx_family_members_genogram_id ON family_members(genogram_id);
+CREATE INDEX IF NOT EXISTS idx_relationships_genogram_id ON relationships(genogram_id);
+CREATE INDEX IF NOT EXISTS idx_relationships_person1_id ON relationships(person1_id);
+CREATE INDEX IF NOT EXISTS idx_relationships_person2_id ON relationships(person2_id);
+CREATE INDEX IF NOT EXISTS idx_folders_user_id ON folders(user_id);
+CREATE INDEX IF NOT EXISTS idx_feedback_user_id ON feedback(user_id);
+CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback(status);
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user_id ON password_reset_tokens(user_id);
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_token ON password_reset_tokens(token);
 
 -- Function to update updated_at timestamp
 CREATE OR REPLACE FUNCTION update_updated_at_column()
@@ -122,21 +122,27 @@ BEGIN
 END;
 $$ language 'plpgsql';
 
--- Triggers for updated_at
+-- Triggers for updated_at (DROP IF EXISTS to avoid conflicts, then CREATE)
+DROP TRIGGER IF EXISTS update_users_updated_at ON users;
 CREATE TRIGGER update_users_updated_at BEFORE UPDATE ON users
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
+DROP TRIGGER IF EXISTS update_folders_updated_at ON folders;
 CREATE TRIGGER update_folders_updated_at BEFORE UPDATE ON folders
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
+DROP TRIGGER IF EXISTS update_genograms_updated_at ON genograms;
 CREATE TRIGGER update_genograms_updated_at BEFORE UPDATE ON genograms
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
+DROP TRIGGER IF EXISTS update_family_members_updated_at ON family_members;
 CREATE TRIGGER update_family_members_updated_at BEFORE UPDATE ON family_members
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
+DROP TRIGGER IF EXISTS update_relationships_updated_at ON relationships;
 CREATE TRIGGER update_relationships_updated_at BEFORE UPDATE ON relationships
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
+DROP TRIGGER IF EXISTS update_feedback_updated_at ON feedback;
 CREATE TRIGGER update_feedback_updated_at BEFORE UPDATE ON feedback
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();

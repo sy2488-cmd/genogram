@@ -36,17 +36,30 @@ interface Connection {
 
 export function GenogramRenderer({ data, width = 1200, height = 900 }: GenogramRendererProps) {
   const SYMBOL_SIZE = 60;
-  const GENERATION_GAP = 180;
-  const PERSON_GAP = 120;
+  const GENERATION_GAP = 200;
+  const PERSON_GAP = 140;
   
   // Build the family tree structure
   const { nodes, connections } = buildFamilyTree(data);
   
-  // Position nodes
-  const positionedNodes = positionNodes(nodes, width, height, GENERATION_GAP, PERSON_GAP);
+  // Calculate actual bounds needed
+  const maxGeneration = Math.max(...nodes.map(n => n.generation));
+  const minGeneration = Math.min(...nodes.map(n => n.generation));
+  const generationCount = maxGeneration - minGeneration + 1;
+  const maxPeopleInGeneration = Math.max(...Array.from({ length: generationCount }, (_, i) => {
+    const gen = minGeneration + i;
+    return nodes.filter(n => n.generation === gen).length;
+  }));
+  
+  // Adjust dimensions to fit content better
+  const calculatedHeight = Math.max(height, generationCount * GENERATION_GAP + 200);
+  const calculatedWidth = Math.max(width, maxPeopleInGeneration * PERSON_GAP + 300);
+  
+  // Position nodes (pass connections for better grouping)
+  const positionedNodes = positionNodes(nodes, connections, calculatedWidth, calculatedHeight, GENERATION_GAP, PERSON_GAP);
   
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{ background: 'white' }}>
+    <svg width={calculatedWidth} height={calculatedHeight} viewBox={`0 0 ${calculatedWidth} ${calculatedHeight}`} style={{ background: 'white' }}>
       <defs>
         {/* Patterns for health indicators */}
         <pattern id="mentalHealth" patternUnits="userSpaceOnUse" width="4" height="4">
@@ -72,9 +85,23 @@ export function GenogramRenderer({ data, width = 1200, height = 900 }: GenogramR
       </g>
       
       {/* Legend */}
-      {renderLegend(20, height - 280)}
+      {renderLegend(20, calculatedHeight - 280)}
     </svg>
   );
+}
+
+// Helper function to extract health indicators from PersonData
+function extractHealthIndicators(person: PersonData | ParentData | SiblingData | PartnerData | ChildData): HealthIndicators {
+  if (!person.healthHistory) {
+    return {};
+  }
+  return {
+    mentalHealth: person.healthHistory.mentalHealth,
+    physicalHealth: person.healthHistory.physicalHealth,
+    alcoholUse: person.healthHistory.substanceUse?.alcohol,
+    drugUse: person.healthHistory.substanceUse?.drugs,
+    tobaccoUse: person.healthHistory.substanceUse?.tobacco,
+  };
 }
 
 function buildFamilyTree(data: QuestionnaireData): { nodes: Node[]; connections: Connection[] } {
@@ -124,7 +151,7 @@ function buildFamilyTree(data: QuestionnaireData): { nodes: Node[]; connections:
       x: 0,
       y: 0,
       generation: parentGeneration,
-      healthIndicators: {},
+      healthIndicators: extractHealthIndicators(data.mother),
       role: 'mother',
     });
     connections.push({ from: motherId, to: selfId, type: 'parent-child' });
@@ -141,29 +168,20 @@ function buildFamilyTree(data: QuestionnaireData): { nodes: Node[]; connections:
       x: 0,
       y: 0,
       generation: parentGeneration,
-      healthIndicators: {},
+      healthIndicators: extractHealthIndicators(data.father),
       role: 'father',
     });
     connections.push({ from: fatherId, to: selfId, type: 'parent-child' });
   }
   
-  // Parents' relationship
-  if (motherId && fatherId) {
-    const relType = data.parentsRelationship?.type || 'married';
-    if (relType === 'divorced') {
-      connections.push({ from: motherId, to: fatherId, type: 'divorced' });
-    } else if (relType === 'separated') {
-      connections.push({ from: motherId, to: fatherId, type: 'separated' });
-    } else {
-      connections.push({ from: motherId, to: fatherId, type: 'couple', relationshipType: relType });
-    }
-  }
-  
-  // Mother's new partner (step-parent)
+  // Mother's new partner (step-parent) - check before creating parent relationship
+  let motherHasNewPartner = false;
+  let motherNewPartnerId: string | undefined;
   if (data.mother?.newPartner) {
-    const stepParentId = `person-${idCounter++}`;
+    motherHasNewPartner = true;
+    motherNewPartnerId = `person-${idCounter++}`;
     nodes.push({
-      id: stepParentId,
+      id: motherNewPartnerId,
       name: data.mother.newPartner.fullName || 'Step-parent',
       gender: data.mother.newPartner.gender,
       isAlive: data.mother.newPartner.isAlive,
@@ -171,24 +189,27 @@ function buildFamilyTree(data: QuestionnaireData): { nodes: Node[]; connections:
       x: 0,
       y: 0,
       generation: parentGeneration,
-      healthIndicators: {},
+      healthIndicators: extractHealthIndicators(data.mother.newPartner),
       role: 'step-parent',
     });
     if (motherId) {
       connections.push({ 
         from: motherId, 
-        to: stepParentId, 
+        to: motherNewPartnerId, 
         type: 'couple',
         relationshipType: data.mother.newPartnerRelationship || 'married'
       });
     }
   }
   
-  // Father's new partner (step-parent)
+  // Father's new partner (step-parent) - check before creating parent relationship
+  let fatherHasNewPartner = false;
+  let fatherNewPartnerId: string | undefined;
   if (data.father?.newPartner) {
-    const stepParentId = `person-${idCounter++}`;
+    fatherHasNewPartner = true;
+    fatherNewPartnerId = `person-${idCounter++}`;
     nodes.push({
-      id: stepParentId,
+      id: fatherNewPartnerId,
       name: data.father.newPartner.fullName || 'Step-parent',
       gender: data.father.newPartner.gender,
       isAlive: data.father.newPartner.isAlive,
@@ -196,16 +217,29 @@ function buildFamilyTree(data: QuestionnaireData): { nodes: Node[]; connections:
       x: 0,
       y: 0,
       generation: parentGeneration,
-      healthIndicators: {},
+      healthIndicators: extractHealthIndicators(data.father.newPartner),
       role: 'step-parent',
     });
     if (fatherId) {
       connections.push({ 
         from: fatherId, 
-        to: stepParentId, 
+        to: fatherNewPartnerId, 
         type: 'couple',
         relationshipType: data.father.newPartnerRelationship || 'married'
       });
+    }
+  }
+  
+  // Parents' relationship - only show if neither has a new partner
+  // If one has a new partner, they're no longer together, so don't show the connection
+  if (motherId && fatherId && !motherHasNewPartner && !fatherHasNewPartner) {
+    const relType = data.parentsRelationship?.type || 'married';
+    if (relType === 'divorced') {
+      connections.push({ from: motherId, to: fatherId, type: 'divorced' });
+    } else if (relType === 'separated') {
+      connections.push({ from: motherId, to: fatherId, type: 'separated' });
+    } else {
+      connections.push({ from: motherId, to: fatherId, type: 'couple', relationshipType: relType });
     }
   }
   
@@ -221,7 +255,7 @@ function buildFamilyTree(data: QuestionnaireData): { nodes: Node[]; connections:
       x: 0,
       y: 0,
       generation: selfGeneration,
-      healthIndicators: {},
+      healthIndicators: extractHealthIndicators(sibling),
       role: `sibling-${sibling.siblingType}`,
     });
     
@@ -250,7 +284,7 @@ function buildFamilyTree(data: QuestionnaireData): { nodes: Node[]; connections:
       x: 0,
       y: 0,
       generation: selfGeneration,
-      healthIndicators: {},
+      healthIndicators: extractHealthIndicators(partner),
       role: 'partner',
     });
     
@@ -276,7 +310,7 @@ function buildFamilyTree(data: QuestionnaireData): { nodes: Node[]; connections:
         x: 0,
         y: 0,
         generation: childGeneration,
-        healthIndicators: {},
+        healthIndicators: extractHealthIndicators(child),
         role: 'child',
       });
       
@@ -299,7 +333,7 @@ function buildFamilyTree(data: QuestionnaireData): { nodes: Node[]; connections:
         x: 0,
         y: 0,
         generation: grandparentGeneration,
-        healthIndicators: {},
+        healthIndicators: extractHealthIndicators(data.maternalGrandmother),
         role: 'grandparent',
       });
       if (motherId) connections.push({ from: id, to: motherId, type: 'parent-child' });
@@ -316,7 +350,7 @@ function buildFamilyTree(data: QuestionnaireData): { nodes: Node[]; connections:
         x: 0,
         y: 0,
         generation: grandparentGeneration,
-        healthIndicators: {},
+        healthIndicators: extractHealthIndicators(data.maternalGrandfather),
         role: 'grandparent',
       });
       if (motherId) connections.push({ from: id, to: motherId, type: 'parent-child' });
@@ -333,7 +367,7 @@ function buildFamilyTree(data: QuestionnaireData): { nodes: Node[]; connections:
         x: 0,
         y: 0,
         generation: grandparentGeneration,
-        healthIndicators: {},
+        healthIndicators: extractHealthIndicators(data.paternalGrandmother),
         role: 'grandparent',
       });
       if (fatherId) connections.push({ from: id, to: fatherId, type: 'parent-child' });
@@ -350,7 +384,7 @@ function buildFamilyTree(data: QuestionnaireData): { nodes: Node[]; connections:
         x: 0,
         y: 0,
         generation: grandparentGeneration,
-        healthIndicators: {},
+        healthIndicators: extractHealthIndicators(data.paternalGrandfather),
         role: 'grandparent',
       });
       if (fatherId) connections.push({ from: id, to: fatherId, type: 'parent-child' });
@@ -360,7 +394,7 @@ function buildFamilyTree(data: QuestionnaireData): { nodes: Node[]; connections:
   return { nodes, connections };
 }
 
-function positionNodes(nodes: Node[], width: number, height: number, generationGap: number, personGap: number): Node[] {
+function positionNodes(nodes: Node[], connections: Connection[], width: number, height: number, generationGap: number, personGap: number): Node[] {
   // Group nodes by generation
   const generations = new Map<number, Node[]>();
   nodes.forEach(node => {
@@ -372,16 +406,90 @@ function positionNodes(nodes: Node[], width: number, height: number, generationG
   
   const sortedGenerations = Array.from(generations.keys()).sort((a, b) => a - b);
   const centerX = width / 2;
-  const startY = 100;
+  const startY = 120; // Increased top margin to ensure names/ages are visible
   
   // Position each generation
   sortedGenerations.forEach((genLevel, genIndex) => {
     const genNodes = generations.get(genLevel)!;
-    const totalWidth = (genNodes.length - 1) * personGap;
-    const startX = centerX - totalWidth / 2;
+    
+    // For the self generation, organize nodes: siblings first, then self, then partners
+    // This prevents visual connections between siblings and partners
+    let orderedNodes: Node[];
+    if (genNodes.some(n => n.role === 'self')) {
+      const siblings = genNodes.filter(n => n.role.startsWith('sibling-'));
+      const self = genNodes.find(n => n.role === 'self');
+      const partners = genNodes.filter(n => n.role === 'partner');
+      const others = genNodes.filter(n => !n.role.startsWith('sibling-') && n.role !== 'self' && n.role !== 'partner');
+      
+      orderedNodes = [...siblings, ...(self ? [self] : []), ...partners, ...others];
+    } else {
+      // For parent generation, position new partners on the opposite side of original partners
+      const parents = genNodes.filter(n => n.role === 'mother' || n.role === 'father');
+      const stepParents = genNodes.filter(n => n.role === 'step-parent');
+      const grandparents = genNodes.filter(n => n.role === 'grandparent');
+      const children = genNodes.filter(n => n.role === 'child');
+      const others = genNodes.filter(n => !parents.includes(n) && !stepParents.includes(n) && !grandparents.includes(n) && !children.includes(n));
+      
+      // First, position original parents (mother and father) together
+      const mother = parents.find(n => n.role === 'mother');
+      const father = parents.find(n => n.role === 'father');
+      const originalParents: Node[] = [];
+      if (mother) originalParents.push(mother);
+      if (father) originalParents.push(father);
+      
+      // Then, position new partners on the opposite side
+      // If mom has a new partner and dad is on the right, new partner goes on the left
+      const leftSide: Node[] = [];
+      const rightSide: Node[] = [];
+      const usedStepParents = new Set<string>();
+      
+      parents.forEach(parent => {
+        // Find step-parent connected to this parent
+        const parentConnections = connections.filter(
+          conn => (conn.from === parent.id || conn.to === parent.id) && 
+                  (conn.type === 'couple' || conn.type === 'divorced' || conn.type === 'separated')
+        );
+        
+        parentConnections.forEach(conn => {
+          const partnerId = conn.from === parent.id ? conn.to : conn.from;
+          const stepParent = stepParents.find(sp => sp.id === partnerId && !usedStepParents.has(sp.id));
+          if (stepParent) {
+            // Determine which side to place the new partner
+            // If this is mother and father exists, father is on right, so new partner goes left
+            // If this is father and mother exists, mother is on left, so new partner goes right
+            if (parent.role === 'mother' && father) {
+              leftSide.push(stepParent);
+            } else if (parent.role === 'father' && mother) {
+              rightSide.push(stepParent);
+            } else {
+              // If only one parent exists, place new partner on the left
+              leftSide.push(stepParent);
+            }
+            usedStepParents.add(stepParent.id);
+          }
+        });
+      });
+      
+      // Add remaining step-parents that weren't grouped
+      const remainingStepParents = stepParents.filter(sp => !usedStepParents.has(sp.id));
+      leftSide.push(...remainingStepParents);
+      
+      // Order: left side (new partners), original parents, right side (new partners), others
+      orderedNodes = [
+        ...leftSide,
+        ...originalParents,
+        ...rightSide,
+        ...grandparents,
+        ...children,
+        ...others
+      ];
+    }
+    
+    const totalWidth = (orderedNodes.length - 1) * personGap;
+    const startX = Math.max(50, centerX - totalWidth / 2); // Ensure minimum margin
     const y = startY + genIndex * generationGap;
     
-    genNodes.forEach((node, nodeIndex) => {
+    orderedNodes.forEach((node, nodeIndex) => {
       node.x = startX + nodeIndex * personGap;
       node.y = y;
     });
@@ -391,10 +499,13 @@ function positionNodes(nodes: Node[], width: number, height: number, generationG
 }
 
 function renderPerson(node: Node, symbolSize: number) {
-  const hasHealth = node.healthIndicators.mentalHealth || node.healthIndicators.physicalHealth;
-  const hasSubstance = node.healthIndicators.alcoholUse !== 'none' || 
-                       node.healthIndicators.drugUse !== 'none' || 
-                       node.healthIndicators.tobaccoUse !== 'none';
+  const hasHealth = (node.healthIndicators.mentalHealth && node.healthIndicators.mentalHealth.length > 0) || 
+                   (node.healthIndicators.physicalHealth && node.healthIndicators.physicalHealth.length > 0);
+  
+  // Only show substance use if healthHistory exists and has actual substance use data (not 'none' or undefined)
+  const hasSubstance = (node.healthIndicators.alcoholUse && node.healthIndicators.alcoholUse !== 'none') || 
+                       (node.healthIndicators.drugUse && node.healthIndicators.drugUse !== 'none') || 
+                       (node.healthIndicators.tobaccoUse && node.healthIndicators.tobaccoUse !== 'none');
   
   return (
     <g key={node.id} transform={`translate(${node.x}, ${node.y})`}>
@@ -429,29 +540,31 @@ function renderPerson(node: Node, symbolSize: number) {
           strokeWidth="1"
         >
           <title>Substance Use: {[
-            node.healthIndicators.alcoholUse !== 'none' && `Alcohol: ${node.healthIndicators.alcoholUse}`,
-            node.healthIndicators.drugUse !== 'none' && `Drugs: ${node.healthIndicators.drugUse}`,
-            node.healthIndicators.tobaccoUse !== 'none' && `Tobacco: ${node.healthIndicators.tobaccoUse}`
+            node.healthIndicators.alcoholUse && node.healthIndicators.alcoholUse !== 'none' && `Alcohol: ${node.healthIndicators.alcoholUse}`,
+            node.healthIndicators.drugUse && node.healthIndicators.drugUse !== 'none' && `Drugs: ${node.healthIndicators.drugUse}`,
+            node.healthIndicators.tobaccoUse && node.healthIndicators.tobaccoUse !== 'none' && `Tobacco: ${node.healthIndicators.tobaccoUse}`
           ].filter(Boolean).join(', ')}</title>
         </rect>
       )}
       
-      {/* Name and age */}
+      {/* Name and age - positioned below symbol with more space */}
       <text 
-        y={symbolSize / 2 + 35} 
+        y={symbolSize / 2 + 40} 
         textAnchor="middle" 
-        fontSize="14" 
-        fontWeight="500"
+        fontSize="13" 
+        fontWeight="600"
         fill="#000"
+        style={{ pointerEvents: 'none' }}
       >
         {node.name}
       </text>
-      {node.age && (
+      {node.age !== undefined && node.age !== null && (
         <text 
-          y={symbolSize / 2 + 50} 
+          y={symbolSize / 2 + 56} 
           textAnchor="middle" 
-          fontSize="12" 
+          fontSize="11" 
           fill="#666"
+          style={{ pointerEvents: 'none' }}
         >
           Age: {node.age}
         </text>
@@ -466,6 +579,9 @@ function renderSymbol(node: Node, size: number) {
   // Deceased styling
   const strokeStyle = node.isAlive ? { stroke: '#000', strokeWidth: 2.5 } : { stroke: '#000', strokeWidth: 2.5 };
   const fillColor = 'white';
+  
+  // Offset female icon down slightly to avoid overlap with male icon
+  const femaleOffset = node.gender === 'female' ? 8 : 0;
   
   let symbol;
   
@@ -482,11 +598,11 @@ function renderSymbol(node: Node, size: number) {
       />
     );
   } else if (node.gender === 'female') {
-    // Circle for female
+    // Circle for female - offset down slightly
     symbol = (
       <circle 
         cx={0} 
-        cy={0} 
+        cy={femaleOffset} 
         r={halfSize} 
         fill={fillColor}
         {...strokeStyle}
@@ -494,7 +610,7 @@ function renderSymbol(node: Node, size: number) {
     );
   } else {
     // Diamond for non-binary
-    const points = `0,${-halfSize} ${halfSize},0 0,${halfSize} ${-halfSize},0`;
+    const points = `0,${-halfSize + femaleOffset} ${halfSize},${femaleOffset} 0,${halfSize + femaleOffset} ${-halfSize},${femaleOffset}`;
     symbol = (
       <polygon 
         points={points} 
@@ -510,8 +626,8 @@ function renderSymbol(node: Node, size: number) {
       {/* Deceased indicator - X through symbol */}
       {!node.isAlive && (
         <>
-          <line x1={-halfSize} y1={-halfSize} x2={halfSize} y2={halfSize} stroke="#000" strokeWidth="2" />
-          <line x1={halfSize} y1={-halfSize} x2={-halfSize} y2={halfSize} stroke="#000" strokeWidth="2" />
+          <line x1={-halfSize} y1={-halfSize + femaleOffset} x2={halfSize} y2={halfSize + femaleOffset} stroke="#000" strokeWidth="2" />
+          <line x1={halfSize} y1={-halfSize + femaleOffset} x2={-halfSize} y2={halfSize + femaleOffset} stroke="#000" strokeWidth="2" />
         </>
       )}
     </g>

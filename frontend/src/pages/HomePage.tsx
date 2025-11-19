@@ -67,15 +67,36 @@ export default function HomePage() {
   
   // Siblings state
   const [siblings, setSiblings] = useState<Array<Partial<SiblingData>>>([]);
+  // Health data for siblings (indexed by sibling index)
+  const [siblingHealth, setSiblingHealth] = useState<Array<{
+    mentalHealth: string[];
+    physicalHealth: string[];
+    alcoholUse: string;
+    drugUse: string;
+    tobaccoUse: string;
+    substanceDetails: string;
+  }>>([]);
   
   // Parents state
   const [motherName, setMotherName] = useState('');
   const [motherAge, setMotherAge] = useState('');
   const [motherAlive, setMotherAlive] = useState(true);
+  const [motherMentalHealth, setMotherMentalHealth] = useState<string[]>([]);
+  const [motherPhysicalHealth, setMotherPhysicalHealth] = useState<string[]>([]);
+  const [motherAlcoholUse, setMotherAlcoholUse] = useState<'none' | 'social' | 'heavy' | 'recovering' | 'active-abuse'>('none');
+  const [motherDrugUse, setMotherDrugUse] = useState<'none' | 'past' | 'recovering' | 'active-abuse'>('none');
+  const [motherTobaccoUse, setMotherTobaccoUse] = useState<'none' | 'past' | 'current'>('none');
+  const [motherSubstanceDetails, setMotherSubstanceDetails] = useState('');
   
   const [fatherName, setFatherName] = useState('');
   const [fatherAge, setFatherAge] = useState('');
   const [fatherAlive, setFatherAlive] = useState(true);
+  const [fatherMentalHealth, setFatherMentalHealth] = useState<string[]>([]);
+  const [fatherPhysicalHealth, setFatherPhysicalHealth] = useState<string[]>([]);
+  const [fatherAlcoholUse, setFatherAlcoholUse] = useState<'none' | 'social' | 'heavy' | 'recovering' | 'active-abuse'>('none');
+  const [fatherDrugUse, setFatherDrugUse] = useState<'none' | 'past' | 'recovering' | 'active-abuse'>('none');
+  const [fatherTobaccoUse, setFatherTobaccoUse] = useState<'none' | 'past' | 'current'>('none');
+  const [fatherSubstanceDetails, setFatherSubstanceDetails] = useState('');
   
   const [parentsRelationship, setParentsRelationship] = useState<'married' | 'divorced' | 'separated' | 'never-together'>('married');
   
@@ -92,6 +113,24 @@ export default function HomePage() {
   
   // Partners state
   const [partners, setPartners] = useState<Array<Partial<PartnerData>>>([]);
+  // Health data for partners (indexed by partner index)
+  const [partnerHealth, setPartnerHealth] = useState<Array<{
+    mentalHealth: string[];
+    physicalHealth: string[];
+    alcoholUse: string;
+    drugUse: string;
+    tobaccoUse: string;
+    substanceDetails: string;
+  }>>([]);
+  // Health data for children (indexed by partner index, then child index)
+  const [childrenHealth, setChildrenHealth] = useState<Array<Array<{
+    mentalHealth: string[];
+    physicalHealth: string[];
+    alcoholUse: string;
+    drugUse: string;
+    tobaccoUse: string;
+    substanceDetails: string;
+  }>>>([]);
   
   const calculateAge = (birthYear: string): number | undefined => {
     const year = parseInt(birthYear);
@@ -114,17 +153,15 @@ export default function HomePage() {
   const handleSubmit = async () => {
     setIsLoading(true);
     
-    // Build health history
-    const healthHistory: HealthHistory = {
-      mentalHealth: selfMentalHealth.length > 0 ? selfMentalHealth : undefined,
-      physicalHealth: selfPhysicalHealth.length > 0 ? selfPhysicalHealth : undefined,
-      substanceUse: {
-        alcohol: selfAlcoholUse !== 'none' ? selfAlcoholUse : undefined,
-        drugs: selfDrugUse !== 'none' ? selfDrugUse : undefined,
-        tobacco: selfTobaccoUse !== 'none' ? selfTobaccoUse : undefined,
-        details: selfSubstanceDetails || undefined,
-      }
-    };
+    // Build health history for self
+    const selfHealthHistory = buildHealthHistory(
+      selfMentalHealth,
+      selfPhysicalHealth,
+      selfAlcoholUse,
+      selfDrugUse,
+      selfTobaccoUse,
+      selfSubstanceDetails
+    );
     
     // Build questionnaire data
     const questionnaireData = {
@@ -137,15 +174,33 @@ export default function HomePage() {
         isAlive: true,
         birthYear: selfBirthYear ? parseInt(selfBirthYear) : undefined,
         age: selfAge ? parseInt(selfAge) : calculateAge(selfBirthYear),
-        healthHistory,
+        healthHistory: selfHealthHistory,
       } as PersonData,
-      siblings: siblings.filter(s => s.fullName) as SiblingData[],
+      siblings: siblings.filter(s => s.fullName).map((sibling, idx) => ({
+        ...sibling,
+        healthHistory: buildHealthHistory(
+          siblingHealth[idx]?.mentalHealth || [],
+          siblingHealth[idx]?.physicalHealth || [],
+          siblingHealth[idx]?.alcoholUse || 'none',
+          siblingHealth[idx]?.drugUse || 'none',
+          siblingHealth[idx]?.tobaccoUse || 'none',
+          siblingHealth[idx]?.substanceDetails
+        ),
+      })) as SiblingData[],
       mother: motherName ? {
         fullName: motherName,
         gender: 'female' as const,
         isAlive: motherAlive,
         age: motherAge ? parseInt(motherAge) : undefined,
         relationshipToSelf: 'biological' as const,
+        healthHistory: buildHealthHistory(
+          motherMentalHealth,
+          motherPhysicalHealth,
+          motherAlcoholUse,
+          motherDrugUse,
+          motherTobaccoUse,
+          motherSubstanceDetails
+        ),
         newPartner: motherHasNewPartner && motherNewPartnerName ? {
           fullName: motherNewPartnerName,
           gender: motherNewPartnerGender,
@@ -159,6 +214,14 @@ export default function HomePage() {
         isAlive: fatherAlive,
         age: fatherAge ? parseInt(fatherAge) : undefined,
         relationshipToSelf: 'biological' as const,
+        healthHistory: buildHealthHistory(
+          fatherMentalHealth,
+          fatherPhysicalHealth,
+          fatherAlcoholUse,
+          fatherDrugUse,
+          fatherTobaccoUse,
+          fatherSubstanceDetails
+        ),
         newPartner: fatherHasNewPartner && fatherNewPartnerName ? {
           fullName: fatherNewPartnerName,
           gender: fatherNewPartnerGender,
@@ -169,7 +232,28 @@ export default function HomePage() {
       parentsRelationship: (motherName && fatherName) ? {
         type: parentsRelationship
       } as CoupleRelationshipData : undefined,
-      partners: partners.filter(p => p.fullName) as PartnerData[],
+      partners: partners.filter(p => p.fullName).map((partner, pIdx) => ({
+        ...partner,
+        healthHistory: buildHealthHistory(
+          partnerHealth[pIdx]?.mentalHealth || [],
+          partnerHealth[pIdx]?.physicalHealth || [],
+          partnerHealth[pIdx]?.alcoholUse || 'none',
+          partnerHealth[pIdx]?.drugUse || 'none',
+          partnerHealth[pIdx]?.tobaccoUse || 'none',
+          partnerHealth[pIdx]?.substanceDetails
+        ),
+        children: partner.children?.map((child, cIdx) => ({
+          ...child,
+          healthHistory: buildHealthHistory(
+            childrenHealth[pIdx]?.[cIdx]?.mentalHealth || [],
+            childrenHealth[pIdx]?.[cIdx]?.physicalHealth || [],
+            childrenHealth[pIdx]?.[cIdx]?.alcoholUse || 'none',
+            childrenHealth[pIdx]?.[cIdx]?.drugUse || 'none',
+            childrenHealth[pIdx]?.[cIdx]?.tobaccoUse || 'none',
+            childrenHealth[pIdx]?.[cIdx]?.substanceDetails
+          ),
+        })) || [],
+      })) as PartnerData[],
       otherPeople: [],
     };
     
@@ -208,6 +292,149 @@ export default function HomePage() {
     );
   };
   
+  // Helper function to build health history from form data
+  const buildHealthHistory = (
+    mentalHealth: string[],
+    physicalHealth: string[],
+    alcoholUse: string,
+    drugUse: string,
+    tobaccoUse: string,
+    substanceDetails?: string
+  ): HealthHistory | undefined => {
+    const hasMental = mentalHealth.length > 0;
+    const hasPhysical = physicalHealth.length > 0;
+    const hasSubstance = alcoholUse !== 'none' || drugUse !== 'none' || tobaccoUse !== 'none';
+    
+    if (!hasMental && !hasPhysical && !hasSubstance) {
+      return undefined;
+    }
+    
+    return {
+      mentalHealth: hasMental ? mentalHealth : undefined,
+      physicalHealth: hasPhysical ? physicalHealth : undefined,
+      substanceUse: hasSubstance ? {
+        alcohol: alcoholUse !== 'none' ? alcoholUse as any : undefined,
+        drugs: drugUse !== 'none' ? drugUse as any : undefined,
+        tobacco: tobaccoUse !== 'none' ? tobaccoUse as any : undefined,
+        details: substanceDetails || undefined,
+      } : undefined,
+    };
+  };
+  
+  // Helper function to render health questionnaire section
+  const renderHealthQuestionnaire = (
+    mentalHealth: string[],
+    setMentalHealth: (value: string[]) => void,
+    physicalHealth: string[],
+    setPhysicalHealth: (value: string[]) => void,
+    alcoholUse: string,
+    setAlcoholUse: (value: any) => void,
+    drugUse: string,
+    setDrugUse: (value: any) => void,
+    tobaccoUse: string,
+    setTobaccoUse: (value: any) => void,
+    substanceDetails: string,
+    setSubstanceDetails: (value: string) => void
+  ) => {
+    const toggleMental = (condition: string) => {
+      setMentalHealth(
+        mentalHealth.includes(condition)
+          ? mentalHealth.filter(c => c !== condition)
+          : [...mentalHealth, condition]
+      );
+    };
+    
+    const togglePhysical = (condition: string) => {
+      setPhysicalHealth(
+        physicalHealth.includes(condition)
+          ? physicalHealth.filter(c => c !== condition)
+          : [...physicalHealth, condition]
+      );
+    };
+    
+    return (
+      <div className={styles.healthSection}>
+        <h4>Health History</h4>
+        <p className={styles.description}>Select all that apply (optional)</p>
+        
+        <div className={styles.healthSubsection}>
+          <h5>Mental Health History</h5>
+          <div className={styles.checkboxGrid}>
+            {MENTAL_HEALTH_OPTIONS.map(condition => (
+              <label key={condition} className={styles.checkboxLabel}>
+                <input
+                  type="checkbox"
+                  checked={mentalHealth.includes(condition)}
+                  onChange={() => toggleMental(condition)}
+                />
+                {condition}
+              </label>
+            ))}
+          </div>
+        </div>
+        
+        <div className={styles.healthSubsection}>
+          <h5>Physical Health History</h5>
+          <div className={styles.checkboxGrid}>
+            {PHYSICAL_HEALTH_OPTIONS.map(condition => (
+              <label key={condition} className={styles.checkboxLabel}>
+                <input
+                  type="checkbox"
+                  checked={physicalHealth.includes(condition)}
+                  onChange={() => togglePhysical(condition)}
+                />
+                {condition}
+              </label>
+            ))}
+          </div>
+        </div>
+        
+        <div className={styles.healthSubsection}>
+          <h5>Substance Use</h5>
+          <Select
+            label="Alcohol Use"
+            value={alcoholUse}
+            onChange={(e) => setAlcoholUse(e.target.value)}
+            options={[
+              { value: 'none', label: 'None' },
+              { value: 'social', label: 'Social Drinker' },
+              { value: 'heavy', label: 'Heavy Use' },
+              { value: 'recovering', label: 'In Recovery' },
+              { value: 'active-abuse', label: 'Active Abuse' },
+            ]}
+          />
+          <Select
+            label="Drug Use"
+            value={drugUse}
+            onChange={(e) => setDrugUse(e.target.value)}
+            options={[
+              { value: 'none', label: 'None' },
+              { value: 'past', label: 'Past Use' },
+              { value: 'recovering', label: 'In Recovery' },
+              { value: 'active-abuse', label: 'Active Abuse' },
+            ]}
+          />
+          <Select
+            label="Tobacco Use"
+            value={tobaccoUse}
+            onChange={(e) => setTobaccoUse(e.target.value)}
+            options={[
+              { value: 'none', label: 'None' },
+              { value: 'past', label: 'Past Use' },
+              { value: 'current', label: 'Current User' },
+            ]}
+          />
+          <Input
+            label="Additional Details (optional)"
+            value={substanceDetails}
+            onChange={(e) => setSubstanceDetails(e.target.value)}
+            placeholder="e.g., specific substances, duration, treatment history"
+          />
+        </div>
+      </div>
+    );
+  };
+  
   const addSibling = () => {
     setSiblings([...siblings, {
       fullName: '',
@@ -216,10 +443,19 @@ export default function HomePage() {
       siblingType: 'full',
       isOlder: false,
     }]);
+    setSiblingHealth([...siblingHealth, {
+      mentalHealth: [],
+      physicalHealth: [],
+      alcoholUse: 'none',
+      drugUse: 'none',
+      tobaccoUse: 'none',
+      substanceDetails: '',
+    }]);
   };
   
   const removeSibling = (index: number) => {
     setSiblings(siblings.filter((_, i) => i !== index));
+    setSiblingHealth(siblingHealth.filter((_, i) => i !== index));
   };
   
   const updateSibling = (index: number, field: string, value: any) => {
@@ -236,10 +472,21 @@ export default function HomePage() {
       relationshipType: 'married',
       children: [],
     }]);
+    setPartnerHealth([...partnerHealth, {
+      mentalHealth: [],
+      physicalHealth: [],
+      alcoholUse: 'none',
+      drugUse: 'none',
+      tobaccoUse: 'none',
+      substanceDetails: '',
+    }]);
+    setChildrenHealth([...childrenHealth, []]);
   };
   
   const removePartner = (index: number) => {
     setPartners(partners.filter((_, i) => i !== index));
+    setPartnerHealth(partnerHealth.filter((_, i) => i !== index));
+    setChildrenHealth(childrenHealth.filter((_, i) => i !== index));
   };
   
   const updatePartner = (index: number, field: string, value: any) => {
@@ -261,12 +508,34 @@ export default function HomePage() {
       relationshipToSelf: 'biological',
     });
     setPartners(updated);
+    
+    // Add health data for new child
+    const updatedChildrenHealth = [...childrenHealth];
+    if (!updatedChildrenHealth[partnerIndex]) {
+      updatedChildrenHealth[partnerIndex] = [];
+    }
+    updatedChildrenHealth[partnerIndex].push({
+      mentalHealth: [],
+      physicalHealth: [],
+      alcoholUse: 'none',
+      drugUse: 'none',
+      tobaccoUse: 'none',
+      substanceDetails: '',
+    });
+    setChildrenHealth(updatedChildrenHealth);
   };
   
   const removeChild = (partnerIndex: number, childIndex: number) => {
     const updated = [...partners];
     updated[partnerIndex].children = updated[partnerIndex].children!.filter((_, i) => i !== childIndex);
     setPartners(updated);
+    
+    // Remove health data for child
+    const updatedChildrenHealth = [...childrenHealth];
+    if (updatedChildrenHealth[partnerIndex]) {
+      updatedChildrenHealth[partnerIndex] = updatedChildrenHealth[partnerIndex].filter((_, i) => i !== childIndex);
+      setChildrenHealth(updatedChildrenHealth);
+    }
   };
   
   return (
@@ -468,59 +737,123 @@ export default function HomePage() {
                 <h3>Your Siblings</h3>
                 <p className={styles.description}>Add your siblings (skip if you're an only child)</p>
                 
-                {siblings.map((sibling, idx) => (
-                  <div key={idx} className={styles.personCard}>
-                    <h4>Sibling {idx + 1}</h4>
-                    <Input
-                      label="Name"
-                      value={sibling.fullName || ''}
-                      onChange={(e) => updateSibling(idx, 'fullName', e.target.value)}
-                      placeholder="Sibling's name"
-                    />
-                    <Select
-                      label="Gender"
-                      value={sibling.gender || 'male'}
-                      onChange={(e) => updateSibling(idx, 'gender', e.target.value)}
-                      options={[
-                        { value: 'male', label: 'Male' },
-                        { value: 'female', label: 'Female' },
-                        { value: 'non-binary', label: 'Non-binary' },
-                      ]}
-                    />
-                    <Select
-                      label="Sibling Type"
-                      value={sibling.siblingType || 'full'}
-                      onChange={(e) => updateSibling(idx, 'siblingType', e.target.value)}
-                      options={[
-                        { value: 'full', label: 'Full Sibling (same parents)' },
-                        { value: 'half', label: 'Half Sibling (one shared parent)' },
-                        { value: 'step', label: 'Step Sibling (no shared parents)' },
-                      ]}
-                    />
-                    {sibling.siblingType === 'half' && (
+                {siblings.map((sibling, idx) => {
+                  const health = siblingHealth[idx] || {
+                    mentalHealth: [],
+                    physicalHealth: [],
+                    alcoholUse: 'none',
+                    drugUse: 'none',
+                    tobaccoUse: 'none',
+                    substanceDetails: '',
+                  };
+                  
+                  return (
+                    <div key={idx} className={styles.personCard}>
+                      <h4>Sibling {idx + 1}</h4>
+                      <Input
+                        label="Name"
+                        value={sibling.fullName || ''}
+                        onChange={(e) => updateSibling(idx, 'fullName', e.target.value)}
+                        placeholder="Sibling's name"
+                      />
+                      <Input
+                        label="Age"
+                        type="number"
+                        value={sibling.age?.toString() || ''}
+                        onChange={(e) => updateSibling(idx, 'age', e.target.value ? parseInt(e.target.value) : undefined)}
+                        placeholder="Sibling's age"
+                      />
                       <Select
-                        label="Shared Parent"
-                        value={sibling.sharedParent || 'mother'}
-                        onChange={(e) => updateSibling(idx, 'sharedParent', e.target.value)}
+                        label="Gender"
+                        value={sibling.gender || 'male'}
+                        onChange={(e) => updateSibling(idx, 'gender', e.target.value)}
                         options={[
-                          { value: 'mother', label: 'Mother' },
-                          { value: 'father', label: 'Father' },
+                          { value: 'male', label: 'Male' },
+                          { value: 'female', label: 'Female' },
+                          { value: 'non-binary', label: 'Non-binary' },
                         ]}
                       />
-                    )}
-                    <label className={styles.checkbox}>
-                      <input
-                        type="checkbox"
-                        checked={sibling.isOlder || false}
-                        onChange={(e) => updateSibling(idx, 'isOlder', e.target.checked)}
+                      <Select
+                        label="Sibling Type"
+                        value={sibling.siblingType || 'full'}
+                        onChange={(e) => updateSibling(idx, 'siblingType', e.target.value)}
+                        options={[
+                          { value: 'full', label: 'Full Sibling (same parents)' },
+                          { value: 'half', label: 'Half Sibling (one shared parent)' },
+                          { value: 'step', label: 'Step Sibling (no shared parents)' },
+                        ]}
                       />
-                      Older than me
-                    </label>
-                    <Button size="sm" variant="danger" onClick={() => removeSibling(idx)}>
-                      Remove
-                    </Button>
-                  </div>
-                ))}
+                      {sibling.siblingType === 'half' && (
+                        <Select
+                          label="Shared Parent"
+                          value={sibling.sharedParent || 'mother'}
+                          onChange={(e) => updateSibling(idx, 'sharedParent', e.target.value)}
+                          options={[
+                            { value: 'mother', label: 'Mother' },
+                            { value: 'father', label: 'Father' },
+                          ]}
+                        />
+                      )}
+                      <label className={styles.checkbox}>
+                        <input
+                          type="checkbox"
+                          checked={sibling.isOlder || false}
+                          onChange={(e) => updateSibling(idx, 'isOlder', e.target.checked)}
+                        />
+                        Older than me
+                      </label>
+                      
+                      {renderHealthQuestionnaire(
+                        health.mentalHealth,
+                        (val) => {
+                          const updated = [...siblingHealth];
+                          if (!updated[idx]) updated[idx] = { ...health };
+                          updated[idx].mentalHealth = val;
+                          setSiblingHealth(updated);
+                        },
+                        health.physicalHealth,
+                        (val) => {
+                          const updated = [...siblingHealth];
+                          if (!updated[idx]) updated[idx] = { ...health };
+                          updated[idx].physicalHealth = val;
+                          setSiblingHealth(updated);
+                        },
+                        health.alcoholUse,
+                        (val) => {
+                          const updated = [...siblingHealth];
+                          if (!updated[idx]) updated[idx] = { ...health };
+                          updated[idx].alcoholUse = val;
+                          setSiblingHealth(updated);
+                        },
+                        health.drugUse,
+                        (val) => {
+                          const updated = [...siblingHealth];
+                          if (!updated[idx]) updated[idx] = { ...health };
+                          updated[idx].drugUse = val;
+                          setSiblingHealth(updated);
+                        },
+                        health.tobaccoUse,
+                        (val) => {
+                          const updated = [...siblingHealth];
+                          if (!updated[idx]) updated[idx] = { ...health };
+                          updated[idx].tobaccoUse = val;
+                          setSiblingHealth(updated);
+                        },
+                        health.substanceDetails,
+                        (val) => {
+                          const updated = [...siblingHealth];
+                          if (!updated[idx]) updated[idx] = { ...health };
+                          updated[idx].substanceDetails = val;
+                          setSiblingHealth(updated);
+                        }
+                      )}
+                      
+                      <Button size="sm" variant="danger" onClick={() => removeSibling(idx)}>
+                        Remove
+                      </Button>
+                    </div>
+                  );
+                })}
                 
                 <Button variant="secondary" onClick={addSibling}>
                   + Add Sibling
@@ -556,6 +889,21 @@ export default function HomePage() {
                     />
                     Living
                   </label>
+                  
+                  {renderHealthQuestionnaire(
+                    motherMentalHealth,
+                    setMotherMentalHealth,
+                    motherPhysicalHealth,
+                    setMotherPhysicalHealth,
+                    motherAlcoholUse,
+                    setMotherAlcoholUse,
+                    motherDrugUse,
+                    setMotherDrugUse,
+                    motherTobaccoUse,
+                    setMotherTobaccoUse,
+                    motherSubstanceDetails,
+                    setMotherSubstanceDetails
+                  )}
                 </div>
                 
                 <div className={styles.personCard}>
@@ -581,6 +929,21 @@ export default function HomePage() {
                     />
                     Living
                   </label>
+                  
+                  {renderHealthQuestionnaire(
+                    fatherMentalHealth,
+                    setFatherMentalHealth,
+                    fatherPhysicalHealth,
+                    setFatherPhysicalHealth,
+                    fatherAlcoholUse,
+                    setFatherAlcoholUse,
+                    fatherDrugUse,
+                    setFatherDrugUse,
+                    fatherTobaccoUse,
+                    setFatherTobaccoUse,
+                    fatherSubstanceDetails,
+                    setFatherSubstanceDetails
+                  )}
                 </div>
                 
                 {motherName && fatherName && (
@@ -707,76 +1070,202 @@ export default function HomePage() {
                 <h3>Your Partners & Children</h3>
                 <p className={styles.description}>Add your partners and children (skip if none)</p>
                 
-                {partners.map((partner, pIdx) => (
-                  <div key={pIdx} className={styles.personCard}>
-                    <h4>Partner {pIdx + 1}</h4>
-                    <Input
-                      label="Name"
-                      value={partner.fullName || ''}
-                      onChange={(e) => updatePartner(pIdx, 'fullName', e.target.value)}
-                      placeholder="Partner's name"
-                    />
-                    <Select
-                      label="Gender"
-                      value={partner.gender || 'female'}
-                      onChange={(e) => updatePartner(pIdx, 'gender', e.target.value)}
-                      options={[
-                        { value: 'male', label: 'Male' },
-                        { value: 'female', label: 'Female' },
-                        { value: 'non-binary', label: 'Non-binary' },
-                      ]}
-                    />
-                    <Select
-                      label="Relationship Status"
-                      value={partner.relationshipType || 'married'}
-                      onChange={(e) => updatePartner(pIdx, 'relationshipType', e.target.value)}
-                      options={[
-                        { value: 'married', label: 'Married' },
-                        { value: 'divorced', label: 'Divorced' },
-                        { value: 'separated', label: 'Separated' },
-                        { value: 'cohabiting', label: 'Living Together' },
-                        { value: 'dating', label: 'Dating' },
-                      ]}
-                    />
-                    
-                    <h5>Children with {partner.fullName || 'this partner'}</h5>
-                    {partner.children?.map((child, cIdx) => (
-                      <div key={cIdx} className={styles.childCard}>
-                        <Input
-                          label={`Child ${cIdx + 1} Name`}
-                          value={(child as any).fullName || ''}
-                          onChange={(e) => {
-                            const updated = [...partners];
-                            (updated[pIdx].children![cIdx] as any).fullName = e.target.value;
-                            setPartners(updated);
-                          }}
-                          placeholder="Child's name"
-                        />
-                        <Input
-                          label="Age"
-                          type="number"
-                          value={(child as any).age || ''}
-                          onChange={(e) => {
-                            const updated = [...partners];
-                            (updated[pIdx].children![cIdx] as any).age = e.target.value ? parseInt(e.target.value) : undefined;
-                            setPartners(updated);
-                          }}
-                          placeholder="Child's age"
-                        />
-                        <Button size="sm" variant="danger" onClick={() => removeChild(pIdx, cIdx)}>
-                          Remove Child
-                        </Button>
-                      </div>
-                    ))}
-                    <Button size="sm" onClick={() => addChild(pIdx)}>
-                      + Add Child
-                    </Button>
-                    
-                    <Button size="sm" variant="danger" onClick={() => removePartner(pIdx)}>
-                      Remove Partner
-                    </Button>
-                  </div>
-                ))}
+                {partners.map((partner, pIdx) => {
+                  const partnerHealthData = partnerHealth[pIdx] || {
+                    mentalHealth: [],
+                    physicalHealth: [],
+                    alcoholUse: 'none',
+                    drugUse: 'none',
+                    tobaccoUse: 'none',
+                    substanceDetails: '',
+                  };
+                  
+                  return (
+                    <div key={pIdx} className={styles.personCard}>
+                      <h4>Partner {pIdx + 1}</h4>
+                      <Input
+                        label="Name"
+                        value={partner.fullName || ''}
+                        onChange={(e) => updatePartner(pIdx, 'fullName', e.target.value)}
+                        placeholder="Partner's name"
+                      />
+                      <Input
+                        label="Age"
+                        type="number"
+                        value={partner.age?.toString() || ''}
+                        onChange={(e) => updatePartner(pIdx, 'age', e.target.value ? parseInt(e.target.value) : undefined)}
+                        placeholder="Partner's age"
+                      />
+                      <Select
+                        label="Gender"
+                        value={partner.gender || 'female'}
+                        onChange={(e) => updatePartner(pIdx, 'gender', e.target.value)}
+                        options={[
+                          { value: 'male', label: 'Male' },
+                          { value: 'female', label: 'Female' },
+                          { value: 'non-binary', label: 'Non-binary' },
+                        ]}
+                      />
+                      <Select
+                        label="Relationship Status"
+                        value={partner.relationshipType || 'married'}
+                        onChange={(e) => updatePartner(pIdx, 'relationshipType', e.target.value)}
+                        options={[
+                          { value: 'married', label: 'Married' },
+                          { value: 'divorced', label: 'Divorced' },
+                          { value: 'separated', label: 'Separated' },
+                          { value: 'cohabiting', label: 'Living Together' },
+                          { value: 'dating', label: 'Dating' },
+                        ]}
+                      />
+                      
+                      {renderHealthQuestionnaire(
+                        partnerHealthData.mentalHealth,
+                        (val) => {
+                          const updated = [...partnerHealth];
+                          if (!updated[pIdx]) updated[pIdx] = { ...partnerHealthData };
+                          updated[pIdx].mentalHealth = val;
+                          setPartnerHealth(updated);
+                        },
+                        partnerHealthData.physicalHealth,
+                        (val) => {
+                          const updated = [...partnerHealth];
+                          if (!updated[pIdx]) updated[pIdx] = { ...partnerHealthData };
+                          updated[pIdx].physicalHealth = val;
+                          setPartnerHealth(updated);
+                        },
+                        partnerHealthData.alcoholUse,
+                        (val) => {
+                          const updated = [...partnerHealth];
+                          if (!updated[pIdx]) updated[pIdx] = { ...partnerHealthData };
+                          updated[pIdx].alcoholUse = val;
+                          setPartnerHealth(updated);
+                        },
+                        partnerHealthData.drugUse,
+                        (val) => {
+                          const updated = [...partnerHealth];
+                          if (!updated[pIdx]) updated[pIdx] = { ...partnerHealthData };
+                          updated[pIdx].drugUse = val;
+                          setPartnerHealth(updated);
+                        },
+                        partnerHealthData.tobaccoUse,
+                        (val) => {
+                          const updated = [...partnerHealth];
+                          if (!updated[pIdx]) updated[pIdx] = { ...partnerHealthData };
+                          updated[pIdx].tobaccoUse = val;
+                          setPartnerHealth(updated);
+                        },
+                        partnerHealthData.substanceDetails,
+                        (val) => {
+                          const updated = [...partnerHealth];
+                          if (!updated[pIdx]) updated[pIdx] = { ...partnerHealthData };
+                          updated[pIdx].substanceDetails = val;
+                          setPartnerHealth(updated);
+                        }
+                      )}
+                      
+                      <h5>Children with {partner.fullName || 'this partner'}</h5>
+                      {partner.children?.map((child, cIdx) => {
+                        const childHealthData = childrenHealth[pIdx]?.[cIdx] || {
+                          mentalHealth: [],
+                          physicalHealth: [],
+                          alcoholUse: 'none',
+                          drugUse: 'none',
+                          tobaccoUse: 'none',
+                          substanceDetails: '',
+                        };
+                        
+                        return (
+                          <div key={cIdx} className={styles.childCard}>
+                            <Input
+                              label={`Child ${cIdx + 1} Name`}
+                              value={(child as any).fullName || ''}
+                              onChange={(e) => {
+                                const updated = [...partners];
+                                (updated[pIdx].children![cIdx] as any).fullName = e.target.value;
+                                setPartners(updated);
+                              }}
+                              placeholder="Child's name"
+                            />
+                            <Input
+                              label="Age"
+                              type="number"
+                              value={(child as any).age || ''}
+                              onChange={(e) => {
+                                const updated = [...partners];
+                                (updated[pIdx].children![cIdx] as any).age = e.target.value ? parseInt(e.target.value) : undefined;
+                                setPartners(updated);
+                              }}
+                              placeholder="Child's age"
+                            />
+                            
+                            {renderHealthQuestionnaire(
+                              childHealthData.mentalHealth,
+                              (val) => {
+                                const updated = [...childrenHealth];
+                                if (!updated[pIdx]) updated[pIdx] = [];
+                                if (!updated[pIdx][cIdx]) updated[pIdx][cIdx] = { ...childHealthData };
+                                updated[pIdx][cIdx].mentalHealth = val;
+                                setChildrenHealth(updated);
+                              },
+                              childHealthData.physicalHealth,
+                              (val) => {
+                                const updated = [...childrenHealth];
+                                if (!updated[pIdx]) updated[pIdx] = [];
+                                if (!updated[pIdx][cIdx]) updated[pIdx][cIdx] = { ...childHealthData };
+                                updated[pIdx][cIdx].physicalHealth = val;
+                                setChildrenHealth(updated);
+                              },
+                              childHealthData.alcoholUse,
+                              (val) => {
+                                const updated = [...childrenHealth];
+                                if (!updated[pIdx]) updated[pIdx] = [];
+                                if (!updated[pIdx][cIdx]) updated[pIdx][cIdx] = { ...childHealthData };
+                                updated[pIdx][cIdx].alcoholUse = val;
+                                setChildrenHealth(updated);
+                              },
+                              childHealthData.drugUse,
+                              (val) => {
+                                const updated = [...childrenHealth];
+                                if (!updated[pIdx]) updated[pIdx] = [];
+                                if (!updated[pIdx][cIdx]) updated[pIdx][cIdx] = { ...childHealthData };
+                                updated[pIdx][cIdx].drugUse = val;
+                                setChildrenHealth(updated);
+                              },
+                              childHealthData.tobaccoUse,
+                              (val) => {
+                                const updated = [...childrenHealth];
+                                if (!updated[pIdx]) updated[pIdx] = [];
+                                if (!updated[pIdx][cIdx]) updated[pIdx][cIdx] = { ...childHealthData };
+                                updated[pIdx][cIdx].tobaccoUse = val;
+                                setChildrenHealth(updated);
+                              },
+                              childHealthData.substanceDetails,
+                              (val) => {
+                                const updated = [...childrenHealth];
+                                if (!updated[pIdx]) updated[pIdx] = [];
+                                if (!updated[pIdx][cIdx]) updated[pIdx][cIdx] = { ...childHealthData };
+                                updated[pIdx][cIdx].substanceDetails = val;
+                                setChildrenHealth(updated);
+                              }
+                            )}
+                            
+                            <Button size="sm" variant="danger" onClick={() => removeChild(pIdx, cIdx)}>
+                              Remove Child
+                            </Button>
+                          </div>
+                        );
+                      })}
+                      <Button size="sm" onClick={() => addChild(pIdx)}>
+                        + Add Child
+                      </Button>
+                      
+                      <Button size="sm" variant="danger" onClick={() => removePartner(pIdx)}>
+                        Remove Partner
+                      </Button>
+                    </div>
+                  );
+                })}
                 
                 <Button variant="secondary" onClick={addPartner}>
                   + Add Partner
